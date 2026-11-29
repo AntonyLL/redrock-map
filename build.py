@@ -229,7 +229,7 @@ CRAGS = [
  dict(key='wave', pull='pk', kind='boulder', zh='The Wave', walk='约 11 分钟',
       sun='下午晒。',
       way='沿主路过了 The Pearl 再走一点，向左拐就是。石头不高。'),
- dict(key='monkey-bar', pull='pk', kind='boulder', zh='Monkey Bar', walk='约 20 分钟（约 1.3 公里，爬升 30 米）',
+ dict(key='monkey-bar', pull='pk', kind='boulder', anchor='right', zh='Monkey Bar', walk='约 20 分钟（约 1.3 公里，爬升 30 米）',
       sun='',
       way='从停车场东端沿主路向北朝 The Cube 走，快到时向右（东）转上 Kraft Mountain Loop Trail，一路经过左手边好几片石头，再走约 15 分钟。快到时小路分成两股，从石头两侧绕过。这是 Kraft 最有名的一块，天气好时基本都有人。'),
  dict(key='turtle-shell', pull='pr', kind='boulder', anchor='left', zh='Turtle Shell', walk='约 6 分钟',
