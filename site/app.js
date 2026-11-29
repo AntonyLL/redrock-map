@@ -13,35 +13,53 @@ const TIER = { pick: '首选', good: '同级可刷', warm: '热身', out: '不�
 const isB = c => c.kind === 'boulder';
 const noun = c => isB(c) ? '石头' : '岩壁';
 
-/* Boulders: which problems are highlighted follows the chosen V cap (kept on this phone).
-   首选 = 不超过上限且约三星以上（至少 5 票）；同级可刷 = 上限和低一级；热身 = 更低；其余不在范围。 */
-let VCAP = 4;
-try { const v = localStorage.getItem('rr-vcap'); if (v !== null && +v >= 0 && +v <= 12) VCAP = +v; } catch (e) {}
+/* Which routes are highlighted follows the climber's own grade cap (one for sport, one for boulders, kept on this phone).
+   首选 = 不超过上限、约三星以上（至少 5 票）；同级可刷 = 靠近上限的几级；热身 = 更低；其余（超上限、传统、顶绳）不在范围。 */
+const SSTEP = ['5.7', '5.8', '5.9', '5.10a', '5.10b', '5.10c', '5.10d', '5.11a', '5.11b', '5.11c', '5.11d', '5.12a', '5.12b', '5.12c', '5.12d', '5.13a'];
+const SVAL = SSTEP.map(g => { const m = /5\.(\d+)([a-d])?/.exec(g); return +m[1] + (m[2] ? 'abcd'.indexOf(m[2]) / 4 : 0); });
+const CAP = { s: 6, b: 4 }; // 5.10d, V4
+try { const v = localStorage.getItem('rr-scap'); if (v !== null && +v >= 0 && +v < SSTEP.length) CAP.s = +v; } catch (e) {}
+try { const v = localStorage.getItem('rr-vcap'); if (v !== null && +v >= 0 && +v <= 12) CAP.b = +v; } catch (e) {}
+const capName = k => k === 'b' ? 'V' + CAP.b : SSTEP[CAP.s];
+const sGoodFrom = () => SVAL.findIndex(v => v >= SVAL[CAP.s] - 1.75); // lowest grade still counted as 同级可刷
+const isPick = r => r.s != null && r.s >= 2.75 && r.v >= 5;
 function applyCap() {
   for (const c of D.crags) {
-    if (!isB(c)) continue;
     const all = c.sectors.flatMap(x => x.routes);
     for (const r of all) {
-      const over = r.vn == null || r.vn > VCAP;
-      r.tier = over ? 'out' : (r.s != null && r.s >= 2.75 && r.v >= 5) ? 'pick' : r.vn >= VCAP - 1 ? 'good' : 'warm';
-      r.why = r.vn == null ? '难度不明' : over ? '超出 V' + VCAP : '';
+      if (isB(c)) {
+        const over = r.vn == null || r.vn > CAP.b;
+        r.tier = over ? 'out' : isPick(r) ? 'pick' : r.vn >= CAP.b - 1 ? 'good' : 'warm';
+        r.why = r.vn == null ? '难度不明' : over ? '超出 V' + CAP.b : '';
+      } else {
+        const cap = SVAL[CAP.s], over = !!r.ns || r.gn == null || r.gn > cap;
+        r.tier = over ? 'out' : isPick(r) ? 'pick' : r.gn >= SVAL[sGoodFrom()] ? 'good' : 'warm';
+        r.why = r.ns || (r.gn == null ? '难度不明' : over ? '超出 ' + SSTEP[CAP.s] : '');
+      }
     }
     c.count = Object.fromEntries(['pick', 'good', 'warm', 'out'].map(t => [t, all.filter(r => r.tier === t).length]));
   }
 }
 applyCap();
-function setCap(v) {
-  VCAP = Math.max(0, Math.min(12, v));
-  try { localStorage.setItem('rr-vcap', VCAP); } catch (e) {}
-  applyCap(); renderChips(); renderCard();
+function setCap(k, v) {
+  CAP[k] = Math.max(0, Math.min(k === 'b' ? 12 : SSTEP.length - 1, v));
+  try { localStorage.setItem(k === 'b' ? 'rr-vcap' : 'rr-scap', CAP[k]); } catch (e) {}
+  applyCap(); renderChips(); highlight(); renderCard();
 }
-function capBox(after) {
-  const d = el('div', 'cap', `<span>我的抱石上限</span><button aria-label="降一级">−</button><b>V${VCAP}</b><button aria-label="升一级">+</button>`);
+function capBox(k, after) {
+  const max = k === 'b' ? 12 : SSTEP.length - 1;
+  const d = el('div', 'cap', `<span>${k === 'b' ? '我的抱石上限' : '我的运动攀上限'}</span><button aria-label="降一级">−</button><b>${capName(k)}</b><button aria-label="升一级">+</button>`);
   const [dn, up] = d.querySelectorAll('button');
-  dn.disabled = VCAP <= 0; up.disabled = VCAP >= 12;
-  dn.onclick = () => { setCap(VCAP - 1); after(); }; up.onclick = () => { setCap(VCAP + 1); after(); };
+  dn.disabled = CAP[k] <= 0; up.disabled = CAP[k] >= max;
+  dn.onclick = () => { setCap(k, CAP[k] - 1); after(); }; up.onclick = () => { setCap(k, CAP[k] + 1); after(); };
   return d;
 }
+const capKey = c => isB(c) ? 'b' : 's';
+/* Which crags show on the map, the chips and the list: 推荐 = 上限以内有★首选；能爬 = 上限以内有能爬的线；全部。 */
+const CF = { pick: '推荐', can: '能爬的', all: '全部' };
+let cragFilter = 'pick';
+try { const v = localStorage.getItem('rr-cf'); if (v in CF) cragFilter = v; } catch (e) {}
+const shown = c => c.key === S.crag || cragFilter === 'all' || (cragFilter === 'pick' ? c.count.pick > 0 : c.count.pick + c.count.good + c.count.warm > 0);
 
 /* ---------------- tiles ---------------- */
 const SRC = {
@@ -52,13 +70,16 @@ const SRC = {
 const BOX = { // [south, west, north, east]
   big: [36.08, -115.52, 36.19, -115.38],
   mid: [36.128, -115.447, 36.166, -115.414],
-  c1: [36.1432, -115.4330, 36.1485, -115.4225],
-  c2: [36.1508, -115.4392, 36.1580, -115.4332],
   ck: [36.1560, -115.4262, 36.1625, -115.4098], // Kraft boulders
   cr: [36.1425, -115.4245, 36.1485, -115.4180], // Red Spring boulders
 };
+// sharpest satellite level around each Scenic Drive lot: every crag and its approach, plus a margin
+['p1', 'p2'].forEach(k => {
+  const pts = D.crags.filter(c => c.pull === k).flatMap(c => [[c.lng, c.lat], ...c.approach.trail]), m = 0.0006;
+  BOX[k] = [Math.min(...pts.map(p => p[1])) - m, Math.min(...pts.map(p => p[0])) - m, Math.max(...pts.map(p => p[1])) + m, Math.max(...pts.map(p => p[0])) + m];
+});
 const PLAN = [
-  ['sat', 'big', 10, 15], ['sat', 'mid', 16, 18], ['sat', 'c1', 19, 19], ['sat', 'c2', 19, 19], ['sat', 'ck', 19, 19], ['sat', 'cr', 19, 19],
+  ['sat', 'big', 10, 15], ['sat', 'mid', 16, 18], ['sat', 'p1', 19, 19], ['sat', 'p2', 19, 19], ['sat', 'ck', 19, 19], ['sat', 'cr', 19, 19],
   ['topo', 'big', 10, 14], ['topo', 'mid', 15, 16],
   ['dem', 'big', 10, 14],
 ];
@@ -140,13 +161,14 @@ function mk(cls, text, lngLat, onClick, anchor) {
   return new maplibregl.Marker({ element: e, anchor: anchor || 'bottom' }).setLngLat(lngLat).addTo(map);
 }
 D.marks.forEach(m => mk(m.k === 'wc' ? 'wc ref' : 'ref', m.n, [m.lng, m.lat]));
-// Boulders sit a few metres apart: zoomed out they show as numbered dots (same numbers as the list), names appear when zoomed in.
+// Crags and boulders sit close together: zoomed out they show as numbered dots (same numbers as the chips and list,
+// counted per parking lot from the nearest), names appear when zoomed in or selected.
 const NUM = {};
-D.pullouts.forEach(p => D.crags.filter(c => c.pull === p.key && isB(c)).forEach((c, i) => { NUM[c.key] = i + 1; }));
-const numTag = c => NUM[c.key] ? `<i class="no">${NUM[c.key]}</i>` : '';
+D.pullouts.forEach(p => D.crags.filter(c => c.pull === p.key).forEach((c, i) => { NUM[c.key] = i + 1; }));
+const numTag = c => `<i class="no">${NUM[c.key]}</i>`;
 D.crags.forEach(c => {
-  const m = cragMarkers[c.key] = mk(isB(c) ? 'b' : '', c.zh, [c.lng, c.lat], () => selectCrag(c.key), c.anchor);
-  if (isB(c)) m.getElement().innerHTML = `<i class="no">${NUM[c.key]}</i><span class="l">${esc(c.zh)}</span>`;
+  const m = cragMarkers[c.key] = mk('c', c.zh, [c.lng, c.lat], () => selectCrag(c.key), c.anchor);
+  m.getElement().innerHTML = `<i class="no">${NUM[c.key]}</i><span class="l">${esc(c.zh)}</span>`;
 });
 D.pullouts.forEach(p => mk('pull', 'P ' + p.short, [p.lng, p.lat], () => setView(p.key)));
 if (D.drive.entrance) mk('gate', '入口 / 收费站方向', D.drive.entrance, () => setView('drive'));
@@ -332,7 +354,7 @@ function highlight() {
     const e = cragMarkers[k].getElement();
     e.classList.toggle('on', k === S.crag);
     e.style.zIndex = k === S.crag ? 3 : 1;
-    e.style.display = CRAG[k].pull === S.view ? '' : 'none';
+    e.style.display = CRAG[k].pull === S.view && shown(CRAG[k]) ? '' : 'none';
   }
 }
 function renderChips() {
@@ -343,7 +365,7 @@ function renderChips() {
     const b3 = el('button', 'chip', '抱石摸什么'); b3.onclick = () => openInfo('bpicks'); box.appendChild(b3);
     return;
   }
-  D.crags.filter(c => c.pull === S.view).forEach(c => {
+  D.crags.filter(c => c.pull === S.view && shown(c)).forEach(c => {
     const b = el('button', 'chip' + (c.key === S.crag ? ' on' : ''), `${numTag(c)}${esc(c.zh)} <span class="t">${esc(walkShort(c))}</span> <small>★${c.count.pick}</small>`);
     b.onclick = () => selectCrag(c.key); box.appendChild(b);
   });
@@ -373,9 +395,17 @@ function renderCard() {
   }
   if (!S.crag) {
     const p = PULL[S.view];
-    card.innerHTML = `<h3>${esc(p.name)}</h3><div class="sub">${p.basin ? '点石头看走法和线路，编号和地图上的圆点对应' : '点岩壁看走法和线路'} · 黑底数字是步行时间</div>${p.key === 'pk' ? '<div class="warn" style="margin:0 0 6px">停车场满了就停在铺装路的路边，不要停在住户的车道口和有禁停牌的地方。</div>' : ''}<ul class="list">` +
-      D.crags.filter(c => c.pull === S.view).map(c => `<li data-k="${c.key}">${numTag(c)}<b>${esc(c.zh)}</b><span class="etaS">${esc(walkShort(c))}</span><span class="badge pick">★${c.count.pick}</span><span class="badge good">同级 ${c.count.good}</span></li>`).join('') + '</ul>';
-    card.querySelectorAll('li').forEach(li => li.onclick = () => selectCrag(li.dataset.k));
+    const here = D.crags.filter(c => c.pull === S.view), list = here.filter(shown), k = p.basin ? 'b' : 's';
+    card.innerHTML = `<h3>${esc(p.name)}</h3><div class="sub">点${p.basin ? '石头' : '岩壁'}看走法和线路，编号和地图上的圆点对应，从近到远排</div>${p.key === 'pk' ? '<div class="warn" style="margin:0 0 6px">停车场满了就停在铺装路的路边，不要停在住户的车道口和有禁停牌的地方。</div>' : ''}<div id="listCap"></div><div class="filters" id="cfBox"></div><ul class="list">` +
+      list.map(c => `<li data-k="${c.key}">${numTag(c)}<b>${esc(c.zh)}</b><span class="etaS">${esc(walkShort(c))}</span><span class="badge pick">★${c.count.pick}</span><span class="badge good">同级 ${c.count.good}</span></li>`).join('') +
+      (list.length < here.length ? `<li class="more">另有 ${here.length - list.length} 个${p.basin ? '石头' : '岩壁'}在 ${capName(k)} 以内${cragFilter === 'pick' ? '没有★首选' : '没有能爬的线'}，点“全部”查看</li>` : '') + '</ul>';
+    $("#listCap").appendChild(capBox(k, () => {}));
+    Object.entries(CF).forEach(([f, t]) => {
+      const b = el('button', f === cragFilter ? 'on' : '', t);
+      b.onclick = () => { cragFilter = f; try { localStorage.setItem('rr-cf', f); } catch (e) {} renderChips(); highlight(); renderCard(); };
+      $('#cfBox').appendChild(b);
+    });
+    card.querySelectorAll('li[data-k]').forEach(li => li.onclick = () => selectCrag(li.dataset.k));
     return;
   }
   const c = CRAG[S.crag];
@@ -456,12 +486,12 @@ function openPanel(key) {
   }
   const sec = c.sectors[S.sector];
   if (c.sectors.length > 1 && (sec.desc || sec.get)) body.appendChild(el('div', 'secnote', esc(sec.get || '') + (sec.desc ? '<br>' + esc(sec.desc) : '')));
-  if (isB(c)) body.appendChild(capBox(() => openPanel(key)));
+  body.appendChild(capBox(capKey(c), () => openPanel(key)));
   body.appendChild(el('div', 'secnote', isB(c) ? '下图按 Mountain Project 上<b>从左到右</b>（绕着石头走）的顺序排列，不是照片。点一条线跳到它的卡片。' : '下图按面向岩壁<b>从左到右</b>排列，线的高矮按线路长度画，不是照片。点一条线跳到它的卡片。'));
   const topo = el('div', 'topo', topoSVG(sec)); body.appendChild(topo);
   body.appendChild(el('div', 'legend', isB(c)
-    ? `<span><i class="pick"></i>★ 首选（≤V${VCAP}，约三星及以上）</span><span><i></i>同级可刷（${VCAP > 0 ? 'V' + (VCAP - 1) + '–' : ''}V${VCAP}）</span>${VCAP > 1 ? `<span><i class="warm"></i>热身（≤V${VCAP - 2}）</span>` : ''}<span><i class="out"></i>不在范围（超 V${VCAP}）</span>`
-    : '<span><i class="pick"></i>★ 首选（运动攀 ≤10d，约三星及以上）</span><span><i></i>同级可刷（5.9–10d）</span><span><i class="warm"></i>热身（≤5.8）</span><span><i class="out"></i>不在范围（超 10d / 传统 / 顶绳）</span>'));
+    ? `<span><i class="pick"></i>★ 首选（≤V${CAP.b}，约三星及以上）</span><span><i></i>同级可刷（${CAP.b > 0 ? 'V' + (CAP.b - 1) + '–' : ''}V${CAP.b}）</span>${CAP.b > 1 ? `<span><i class="warm"></i>热身（≤V${CAP.b - 2}）</span>` : ''}<span><i class="out"></i>不在范围（超 V${CAP.b}）</span>`
+    : `<span><i class="pick"></i>★ 首选（运动攀 ≤${SSTEP[CAP.s]}，约三星及以上）</span><span><i></i>同级可刷（${sGoodFrom() < CAP.s ? SSTEP[sGoodFrom()] + '–' : ''}${SSTEP[CAP.s]}）</span>${sGoodFrom() > 0 ? `<span><i class="warm"></i>热身（低于 ${SSTEP[sGoodFrom()]}）</span>` : ''}<span><i class="out"></i>不在范围（超 ${SSTEP[CAP.s]} / 传统 / 顶绳）</span>`));
   const ph = (sec.ph.length ? sec.ph : c.ph);
   if (ph.length) {
     body.appendChild(el('div', 'secnote', noun(c) + '照片（部分带有网友画的线，点开放大）：'));
@@ -507,6 +537,8 @@ const pickLi = (x, n) => `<li data-n="${n}"><b>★ ${esc(x.r.n)}</b> ${esc(x.r.g
 function openInfo(focus) {
   const b = $('#infoBody');
   const picks = topPicks(false), bpicks = topPicks(true);
+  const crags = D.crags.filter(c => !isB(c) && c.count.pick > 0)
+    .sort((x, y) => (y.count.pick - x.count.pick) || ((y.count.good + y.count.warm) - (x.count.good + x.count.warm))).slice(0, 12);
   b.innerHTML = `
   <div class="box" id="offBox">
     <h3 style="margin-top:0">离线数据</h3>
@@ -514,7 +546,7 @@ function openInfo(focus) {
     <p id="offState">正在检查…</p>
     <div class="bar"><i id="offBar"></i></div>
     <div class="row"><button class="btn" id="offGo">下载离线数据</button></div>
-    <p class="src">包含卫星图、地形图、三维地形和岩壁照片，约 90–110 MB，请在 Wi-Fi 下进行。下完后开飞行模式再打开一次，确认地图和照片都在。</p>
+    <p class="src">包含卫星图、地形图、三维地形和岩壁照片，约 130–160 MB，请在 Wi-Fi 下进行。线路照片只存上限以内的线，调高上限后再点一次下载补齐。下完后开飞行模式再打开一次，确认地图和照片都在。</p>
   </div>
   <div class="box"><h3 style="margin-top:0">进园</h3><ul>
     <li><b>10 月到次年 5 月，8:00–17:00 之间入园要在 recreation.gov 预约时段</b>；8:00 前入园不用预约。Scenic Drive 早上 6:00 开门。</li>
@@ -535,10 +567,15 @@ function openInfo(focus) {
     <li>地图上的蓝点在窄走廊里（Black Corridor、The Rift）会漂，最后几十米按文字和照片认路。</li>
     <li>星级、难度、挂片数来自网友，实际以现场为准；长线先核对绳长，绳尾打结。</li>
   </ul></div>
-  <div class="box" id="picksBox"><h3 style="margin-top:0">今天爬什么（运动攀 ≤5.10d 的首选线）</h3>
+  <div class="box" id="picksBox"><h3 style="margin-top:0">今天爬什么（运动攀不超过 ${SSTEP[CAP.s]}）</h3>
+    <div id="scapSlot"></div>
+    <h4>推荐岩壁</h4>
+    <p class="src">按上限以内的★首选线条数排，一样多的看能爬的线多少。点一个打开它。</p>
+    <ul class="list" id="topCrags">${crags.map(c => `<li data-k="${c.key}"><b>${esc(c.zh)}</b><span class="src">${esc(PULL[c.pull].short)} · ${esc(walkShort(c))}</span><span class="badge pick">★${c.count.pick}</span><span class="badge good">能爬 ${c.count.pick + c.count.good + c.count.warm}</span></li>`).join('') || '<li>这个上限以内没有岩壁有★首选线，把上限调高一级看看。</li>'}</ul>
+    <h4>推荐线路</h4>
     <p class="src">按 Mountain Project 星级从高到低。点一条直接打开它所在的岩壁。</p>
-    <ul class="list">${picks.map(pickLi).join('')}</ul></div>
-  <div class="box" id="bpicksBox"><h3 style="margin-top:0">抱石摸什么（不超过 V${VCAP} 的首选线）</h3>
+    <ul class="list">${picks.map(pickLi).join('') || '<li>这个上限以内没有约三星以上的线，把上限调高一级看看。</li>'}</ul></div>
+  <div class="box" id="bpicksBox"><h3 style="margin-top:0">抱石摸什么（不超过 V${CAP.b} 的首选线）</h3>
     <div id="capSlot"></div>
     <p class="src">按 Mountain Project 星级从高到低。点一条直接打开它所在的石头。</p>
     <ul class="list">${bpicks.map(pickLi).join('') || '<li>这个上限以内没有约三星以上的线，把上限调高一级看看。</li>'}</ul></div>
@@ -549,7 +586,9 @@ function openInfo(focus) {
     const d = $('#r' + x.r.id); if (d) { d.open = true; d.scrollIntoView({ block: 'center' }); }
   });
   wire('#picksBox', picks); wire('#bpicksBox', bpicks);
-  $('#capSlot').appendChild(capBox(() => openInfo('bpicks')));
+  b.querySelectorAll('#topCrags li[data-k]').forEach(li => li.onclick = () => { $('#info').hidden = true; selectCrag(li.dataset.k); });
+  $('#scapSlot').appendChild(capBox('s', () => openInfo('picks')));
+  $('#capSlot').appendChild(capBox('b', () => openInfo('bpicks')));
   $('#offGo').onclick = download;
   $('#info').hidden = false;
   checkOffline();

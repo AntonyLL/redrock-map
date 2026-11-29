@@ -52,7 +52,10 @@ button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:poin
 .list{margin:6px 0 0;padding:0;list-style:none}
 .list li{padding:8px 0;border-top:1px solid var(--line);font-size:15px;display:flex;align-items:center;gap:6px;min-height:44px}
 .list li b{flex:1;min-width:0}
-#picksBox .list li,#bpicksBox .list li{display:block}
+#picksBox .list:not(#topCrags) li,#bpicksBox .list li{display:block}
+#topCrags .src{font-size:13px}
+.box h4{margin:14px 0 2px;font-size:16px}
+.list li.more{color:var(--mute);font-size:14px}
 .list li b{font-size:16px}
 
 /* panels */
@@ -153,8 +156,8 @@ body.far .mk.ref{display:none}
 
 /* boulder markers: numbered dot when zoomed out, name when zoomed in or selected */
 .no{flex:none;display:inline-flex;align-items:center;justify-content:center;min-width:22px;height:22px;border-radius:11px;background:var(--rock);color:#fff;font-style:normal;font-weight:800;font-size:13px}
-.mk.b{display:flex;align-items:center;gap:5px;padding:2px 9px 2px 2px}
-.mk.b.on .no{background:#fff;color:var(--rock)}
-body.wide .mk.b:not(.on){padding:2px}
-body.wide .mk.b:not(.on) .l{display:none}
+.mk.c{display:flex;align-items:center;gap:5px;padding:2px 9px 2px 2px}
+.mk.c.on .no{background:#fff;color:var(--rock)}
+body.wide .mk.c:not(.on){padding:2px}
+body.wide .mk.c:not(.on) .l{display:none}
 .chip .no,.list .no{margin-right:2px}

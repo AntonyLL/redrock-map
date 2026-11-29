@@ -6,12 +6,16 @@ for (const f of ['site/app.js', 'site/sw.js']) execFileSync(process.execPath, ['
 const window = {};
 new Function('window', readFileSync('site/data.js', 'utf8'))(window);
 const D = window.DATA;
-assert.equal(D.crags.filter(c => c.kind === 'sport').length, 9, '应有 9 个岩壁');
+// 第一、第二停车点所有至少有 2 条运动攀线路的岩壁（scrape.py 的 mp + mp_more 两组）
+assert.ok(D.crags.filter(c => c.kind === 'sport').length >= 60, '两个停车点的运动攀岩壁不全：' + D.crags.filter(c => c.kind === 'sport').length);
+assert.equal(new Set(D.crags.map(c => c.key)).size, D.crags.length, '岩壁 key 重复');
+const secIds = D.crags.flatMap(c => c.sectors.map(s => s.id));
+assert.equal(new Set(secIds).size, secIds.length, '同一个分区出现在两个岩壁下（比如 The Rift 和 Upper Rift）');
 assert.equal(D.crags.filter(c => c.kind === 'boulder').length, 11, '应有 11 块抱石');
 assert.equal(D.pullouts.length, 4);
 const PULLS = D.pullouts.map(p => p.key);
 for (const k of ['in1', 'in2', 'out', 'cbr', 'cbk']) assert.ok(D.drive[k] && D.drive[k].line.length > 5, '缺开车路线 ' + k);
-const gradeNum = g => { const m = /^5\.(\d+)([a-d])?(?:\/([a-d]))?([+-])?/.exec(g || ''); if (!m) return null; const n = +m[1]; if (n < 10) return n; const l = m[3] || m[2]; return n + (l ? 'abcd'.indexOf(l) : m[4] === '+' ? 3 : m[4] === '-' ? 0 : 1) / 4; };
+const gradeNum = g => { const m = /^5\.(\d+)([a-d])?(?:\/([a-d]))?([+-])?/.exec(g || ''); if (!m) return null; const n = +m[1]; if (n < 10) return n + (m[4] === '+' ? 0.5 : 0); const l = m[3] || m[2]; return n + (l ? 'abcd'.indexOf(l) : m[4] === '+' ? 3 : m[4] === '-' ? 0 : 1) / 4; };
 let total = 0, btotal = 0;
 for (const c of D.crags) {
   const boulder = c.kind === 'boulder';
@@ -33,12 +37,11 @@ for (const c of D.crags) {
       continue;
     }
     total++;
-    if (r.tier !== 'out') {
-      // 高亮为“能爬”的线必须是运动攀且不超过 5.10d —— 判定规则在 build.py 的 classify()
-      assert.ok(/^Sport/.test(r.type || '') && !/Trad/.test(r.type), `${r.n} 不是纯运动攀却被标为能爬`);
-      assert.ok(gradeNum(r.g) !== null && gradeNum(r.g) <= 10.75, `${r.n} ${r.g} 超过 5.10d 却被标为能爬`);
-    }
-    if (r.tier === 'pick') assert.ok(r.s >= 2.75 && r.v >= 5, `${r.n} 星级不够却被标为首选`);
+    // 运动攀的高亮也由页面按“我的运动攀上限”现算；数据里只标不是纯运动攀的原因（ns），纯运动攀 ns 为空
+    assert.equal(r.tier, null, '运动攀线不在数据里定高亮');
+    const pure = /\bSport\b/.test(r.type || '') && !/Trad/.test(r.type || '');
+    assert.equal(r.ns === '', pure, `${r.n}（${r.type}）的 ns 和线路类型对不上`);
+    if (pure && gradeNum(r.g) !== null) assert.equal(r.gn, gradeNum(r.g), `${r.n} ${r.g} 的难度数字不对`);
   }
 }
 assert.ok(total > 150, '线路数量异常：' + total);
@@ -51,10 +54,12 @@ assert.ok(/TILE_CACHE = 'rr-data-v1'/.test(app) && /DATA = 'rr-data-v1'/.test(sw
 assert.ok(readFileSync('site/style.css', 'utf8').includes('[hidden]{display:none!important}'), '样式里必须保留 [hidden]{display:none!important}');
 // 三维下换地方必须走 fit()/tiltUp()：先平着跳过去、等高程到位再倾斜。带地形直接做动画会让镜头掉到地面以下。
 assert.ok(!/fitBounds\([^)]*pitch: S\.d3/.test(app) && /function tiltUp/.test(app), '三维下不要直接 fitBounds 带倾角，改用 fit()');
-assert.ok(/function applyCap\(\)/.test(app) && /r\.vn > VCAP/.test(app), '页面里必须保留按上限给抱石线分档的 applyCap');
+assert.ok(/function applyCap\(\)/.test(app) && /r\.vn > CAP\.b/.test(app) && /r\.gn > cap/.test(app), '页面里必须保留按上限给运动攀和抱石线分档的 applyCap');
+// 难度上限也决定显示哪些岩壁：地图标记、顶部按钮和列表都要过 shown()
+assert.ok(/pull === S\.view && shown\(CRAG\[k\]\)/.test(app) && /c\.pull === S\.view && shown\(c\)\)\.forEach/.test(app) && /here\.filter\(shown\)/.test(app), '地图标记、顶部按钮、列表都要按 shown() 过滤岩壁');
 for (const p of D.pullouts) assert.ok(readFileSync('site/index.html', 'utf8').includes(`data-view="${p.key}"`), '顶部缺少标签：' + p.key);
-// 抱石互相只隔十几米：拉远时必须缩成编号圆点，否则标记叠在一起会点错石头
-assert.ok(/body\.wide \.mk\.b:not\(\.on\) \.l\{display:none\}/.test(readFileSync('site/style.css', 'utf8')) && /classList\.toggle\('wide'/.test(app), '抱石标记拉远时要缩成编号圆点');
+// 岩壁和抱石互相只隔几十米：拉远时必须缩成编号圆点，否则标记叠在一起会点错
+assert.ok(/body\.wide \.mk\.c:not\(\.on\) \.l\{display:none\}/.test(readFileSync('site/style.css', 'utf8')) && /classList\.toggle\('wide'/.test(app) && /mk\('c', c\.zh/.test(app), '岩壁和抱石标记拉远时都要缩成编号圆点');
 // 关地形只能走 flatThenTilt()/flat3dOff()：别处直接 setTerrain(null) 会让地图库的镜头高度卡在 0，再开三维就是空白
 assert.equal((app.match(/setTerrain\(null\)/g) || []).length, 3, 'setTerrain(null) 只应出现在 flatThenTilt、tiltUp 的重试和 flat3dOff 里');
 assert.ok(!/easeTo\(\{[^}]*pitch/.test(app), '不要用动画改俯仰角，按 tiltUp() 的做法用 jumpTo');
