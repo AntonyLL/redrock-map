@@ -158,6 +158,8 @@ body.far .mk.ref{display:none}
 .no{flex:none;display:inline-flex;align-items:center;justify-content:center;min-width:22px;height:22px;border-radius:11px;background:var(--rock);color:#fff;font-style:normal;font-weight:800;font-size:13px}
 .mk.c{display:flex;align-items:center;gap:5px;padding:2px 9px 2px 2px}
 .mk.c.on .no{background:#fff;color:var(--rock)}
-body.wide .mk.c:not(.on){padding:2px}
-body.wide .mk.c:not(.on) .l{display:none}
+.mk.c.dot:not(.on){padding:2px}
+.mk.c.dot:not(.on) .l{display:none}
+.mk.c.dot:not(.on){z-index:0!important}
+.filters.mp span{flex:none;align-self:center;font-weight:600;font-size:14px;padding-right:2px}
 .chip .no,.list .no{margin-right:2px}

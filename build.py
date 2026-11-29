@@ -388,6 +388,10 @@ def walk_text(ap):
     lo = max(3, int(round(m / 5.0)) * 5 if m >= 10 else int(round(m)))
     return '约 %d 分钟' % lo
 
+# best-known crags: on the zoomed-out map they keep their name, the rest show as numbered dots
+FAMOUS = {'panty-wall', 'civilization-crag', 'classic-rock-wall', 'cactus-massacre', 'dog-wall',
+          'black-corridor', 'gallery', 'great-red-book', 'magic-bus',
+          'monkey-bar', 'potato-chip', 'pearl', 'turtle-shell'}
 out_crags = []
 claimed = set()   # sub-areas already shown under another crag (The Rift contains Upper Rift)
 for cfg in sorted(CRAGS, key=lambda c: c.get('more', False)):   # hand-picked crags claim their sub-areas first
@@ -400,7 +404,7 @@ for cfg in sorted(CRAGS, key=lambda c: c.get('more', False)):   # hand-picked cr
     allr = [r for s in sectors for r in s['routes']]
     lat, lng = cfg.get('at', (a['lat'], a['lng']))
     ap = approach(cfg['pull'], (lat, lng))
-    c = dict(cfg); c['kind'] = kind; c.pop('more', None); c.pop('at', None)
+    c = dict(cfg); c['kind'] = kind; c['famous'] = cfg['key'] in FAMOUS; c.pop('more', None); c.pop('at', None)
     c.setdefault('walk', walk_text(ap))
     c.update({'name': a['name'], 'lat': lat, 'lng': lng, 'url': 'https://www.mountainproject.com/area/%s' % a['id'],
               'desc': a['sections'].get('Description', ''), 'get': a['sections'].get('Getting There', ''),

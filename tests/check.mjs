@@ -59,7 +59,10 @@ assert.ok(/function applyCap\(\)/.test(app) && /r\.vn > CAP\.b/.test(app) && /r\
 assert.ok(/pull === S\.view && shown\(CRAG\[k\]\)/.test(app) && /c\.pull === S\.view && shown\(c\)\)\.forEach/.test(app) && /here\.filter\(shown\)/.test(app), '地图标记、顶部按钮、列表都要按 shown() 过滤岩壁');
 for (const p of D.pullouts) assert.ok(readFileSync('site/index.html', 'utf8').includes(`data-view="${p.key}"`), '顶部缺少标签：' + p.key);
 // 岩壁和抱石互相只隔几十米：拉远时必须缩成编号圆点，否则标记叠在一起会点错
-assert.ok(/body\.wide \.mk\.c:not\(\.on\) \.l\{display:none\}/.test(readFileSync('site/style.css', 'utf8')) && /classList\.toggle\('wide'/.test(app) && /mk\('c', c\.zh/.test(app), '岩壁和抱石标记拉远时都要缩成编号圆点');
+assert.ok(/\.mk\.c\.dot:not\(\.on\) \.l\{display:none\}/.test(readFileSync('site/style.css', 'utf8')) && /function relabel\(\)/.test(app) && /classList\.toggle\('dot', !c\.famous && !fits\)/.test(app) && /mk\('c', c\.zh/.test(app), '岩壁和抱石标记：著名的一直显示名字，其余拉远时缩成编号圆点，屏幕内放得下时全部显示名字（app.js 的 relabel）');
+for (const p of D.pullouts) assert.ok(D.crags.some(c => c.pull === p.key && c.famous === true), p.key + ' 至少要有一个拉远也显示名字的著名岩壁（build.py 的 FAMOUS）');
+// 多段线筛选（都显示/不要/只看）要算进分档，岩壁的★数和显示与否才会跟着变
+assert.ok(/MP === 'off' && r\.p > 1/.test(app) && /MP === 'only' && r\.p === 1/.test(app) && /function mpBox/.test(app), '多段线筛选要在 applyCap 里生效');
 // 关地形只能走 flatThenTilt()/flat3dOff()：别处直接 setTerrain(null) 会让地图库的镜头高度卡在 0，再开三维就是空白
 assert.equal((app.match(/setTerrain\(null\)/g) || []).length, 3, 'setTerrain(null) 只应出现在 flatThenTilt、tiltUp 的重试和 flat3dOff 里');
 assert.ok(!/easeTo\(\{[^}]*pitch/.test(app), '不要用动画改俯仰角，按 tiltUp() 的做法用 jumpTo');
