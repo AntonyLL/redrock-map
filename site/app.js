@@ -175,7 +175,11 @@ function tapCrag(c) {
   const at = map.project([c.lng, c.lat]);
   const crowd = D.crags.some(o => o !== c && o.pull === c.pull && cragMarkers[o.key].getElement().style.display !== 'none' &&
     at.dist(map.project([o.lng, o.lat])) < 30);
-  if (crowd && c.key !== S.crag && map.getZoom() < 19.5) { goTo([c.lng, c.lat], Math.min(20, map.getZoom() + 1.5)); toast('这里几个点挨得近，放大了，再点一次要去的那个'); return; }
+  if (crowd && c.key !== S.crag && map.getZoom() < 19.5) {
+    // keep the spot in the part of the map not covered by the top bar and the bottom card
+    const card = $('#card'), top = 150, bottom = card.hidden ? 0 : card.getBoundingClientRect().height + 8;
+    const z = Math.min(20, map.getZoom() + 1.5), offset = [0, (top - bottom) / 2];
+    if (S.d3) goTo([c.lng, c.lat], z); else map.easeTo({ center: [c.lng, c.lat], zoom: z, offset }); toast('这里几个点挨得近，放大了，再点一次要去的那个'); return; }
   selectCrag(c.key);
 }
 D.pullouts.forEach(p => mk('pull', 'P ' + p.short, [p.lng, p.lat], () => setView(p.key)));
