@@ -59,12 +59,12 @@ assert.ok(/function applyCap\(\)/.test(app) && /r\.vn > CAP\.b/.test(app) && /r\
 assert.ok(/pull === S\.view && shown\(CRAG\[k\]\)/.test(app) && /c\.pull === S\.view && shown\(c\)\)\.forEach/.test(app) && /here\.filter\(shown\)/.test(app), '地图标记、顶部按钮、列表都要按 shown() 过滤岩壁');
 for (const p of D.pullouts) assert.ok(readFileSync('site/index.html', 'utf8').includes(`data-view="${p.key}"`), '顶部缺少标签：' + p.key);
 // 岩壁和抱石互相只隔几十米：拉远时必须缩成编号圆点，否则标记叠在一起会点错
-assert.ok(/\.mk\.c\.dot:not\(\.on\) \.l\{display:none\}/.test(readFileSync('site/style.css', 'utf8')) && /function relabel\(\)/.test(app) && /classList\.toggle\('dot', !named\.has\(c\.key\)\)/.test(app) && /c\.famous && c !== sel/.test(app) && /hit\(r, dots\[i\]\)/.test(app) && /mk\('c', c\.zh/.test(app), '岩壁和抱石标记：著名的拉远也显示名字（但不能压住别的名字或圆点，否则会点错），其余拉远时缩成编号圆点，屏幕内放得下时全部显示名字（app.js 的 relabel）');
+assert.ok(/\.mk\.c\.dot:not\(\.on\) \.l\{display:none\}/.test(readFileSync('site/style.css', 'utf8')) && /function relabel\(\)/.test(app) && /classList\.toggle\('dot', !named\.has\(c\.key\)\)/.test(app) && /c\.famous && c !== sel/.test(app) && /hit\(mine, box\(o\)\)/.test(app) && /mk\('c', c\.zh/.test(app), '岩壁和抱石标记：著名的拉远也显示名字（著名的之间不互相压；名字压住别的圆点时，点它先放大不直接打开），其余拉远时缩成编号圆点，屏幕内放得下时全部显示名字（app.js 的 relabel）');
 for (const p of D.pullouts) assert.ok(D.crags.some(c => c.pull === p.key && c.famous === true), p.key + ' 至少要有一个拉远也显示名字的著名岩壁（build.py 的 FAMOUS）');
 // 多段线筛选（都显示/不要/只看）要算进分档，岩壁的★数和显示与否才会跟着变
 assert.ok(/MP === 'off' && r\.p > 1/.test(app) && /MP === 'only' && r\.p === 1/.test(app) && /function mpBox/.test(app) && /MP !== 'only' \|\| c\.mp/.test(app), '多段线筛选要在 applyCap 里生效，选“只看”时没有多段线的岩壁不显示');
 // 停车点总览只框住筛选后显示的岩壁，并按底部卡片实际高度留边
-assert.ok(/c\.pull === v && shown\(c\)\)\.map/.test(app) && /getBoundingClientRect\(\)\.height \+ 16/.test(app), '停车点总览要按 shown() 和卡片实际高度取景');
+assert.ok(/c\.pull === S\.view && shown\(c\)\)\.map/.test(app) && /getBoundingClientRect\(\)\.height \+ 30/.test(app) && /cragFilter = f;[^\n]*fitPull\(\)/.test(app), '停车点总览要按 shown() 和卡片实际高度取景');
 // 关地形只能走 flatThenTilt()/flat3dOff()：别处直接 setTerrain(null) 会让地图库的镜头高度卡在 0，再开三维就是空白
 assert.equal((app.match(/setTerrain\(null\)/g) || []).length, 3, 'setTerrain(null) 只应出现在 flatThenTilt、tiltUp 的重试和 flat3dOff 里');
 assert.ok(!/easeTo\(\{[^}]*pitch/.test(app), '不要用动画改俯仰角，按 tiltUp() 的做法用 jumpTo');

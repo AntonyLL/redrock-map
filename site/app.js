@@ -188,11 +188,11 @@ D.crags.forEach(c => {
 });
 // A tapped dot that sits on top of other visible dots may not be the one meant: zoom in on that spot instead of opening it.
 function tapCrag(c) {
-  const at = map.project([c.lng, c.lat]);
-  const crowd = D.crags.some(o => o !== c && o.pull === c.pull && cragMarkers[o.key].getElement().style.display !== 'none' &&
-    at.dist(map.project([o.lng, o.lat])) < 30);
-  const named = !cragMarkers[c.key].getElement().classList.contains('dot');
-  if (crowd && !named && c.key !== S.crag && map.getZoom() < 19.5) {
+  // what is drawn for each crag right now: its name tag, or just the numbered dot
+  const box = o => boxAt(o, cragMarkers[o.key].getElement().classList.contains('dot') && o.key !== S.crag ? DOT : lblSize(o));
+  const mine = box(c);
+  const crowd = D.crags.some(o => o !== c && o.pull === c.pull && cragMarkers[o.key].getElement().style.display !== 'none' && hit(mine, box(o)));
+  if (crowd && c.key !== S.crag && map.getZoom() < 19.5) {
     // keep the spot in the part of the map not covered by the top bar and the bottom card
     const card = $('#card'), top = 150, bottom = card.hidden ? 0 : card.getBoundingClientRect().height + 8;
     const z = Math.min(20, map.getZoom() + 1.5), offset = [0, (top - bottom) / 2];
@@ -217,7 +217,8 @@ if (D.drive.junction) mk('gate', 'Calico Basin 路口（抱石）', D.drive.junc
 map.on('zoom', () => { document.body.classList.toggle('far', map.getZoom() < 16.6); });
 document.body.classList.add('far');
 /* Names vs numbers: zoomed out, the best-known crags (data: famous) show their name and the others just their number;
-   a name is only drawn where it covers no other name or dot (a covered dot would be tapped by mistake). Once every crag
+   famous names never cover each other (the better-known one wins). A name may lie over other dots, so tapCrag() zooms in
+   instead of opening when what was tapped overlaps anything else. Once every crag
    on screen can show its name without running into another, all of them do. The selected one always shows its name. */
 const LBL = {}, DOT = [30, 30];
 function lblSize(c) {
@@ -247,12 +248,12 @@ function relabel() {
   for (let i = 0; i < R.length && fits; i++) for (let j = i + 1; j < R.length; j++) if (hit(R[i], R[j])) { fits = false; break; }
   const named = new Set(fits ? inView.map(c => c.key) : []);
   if (!fits) {
-    const dots = inView.map(c => boxAt(c, DOT)), placed = [];
+    const placed = [];
     const sel = inView.find(c => c.key === S.crag);
     if (sel) { placed.push(R[inView.indexOf(sel)]); named.add(sel.key); }
     inView.filter(c => c.famous && c !== sel).sort((x, y) => VOTES[y.key] - VOTES[x.key]).forEach(c => {
       const r = R[inView.indexOf(c)];
-      if (placed.some(p => hit(p, r)) || inView.some((o, i) => o !== c && o !== sel && hit(r, dots[i]))) return;
+      if (placed.some(p => hit(p, r))) return;
       placed.push(r); named.add(c.key);
     });
   }
@@ -297,14 +298,17 @@ function setView(v) {
   if (v === 'drive') {
     fit([D.drive.entrance, D.drive.junction].filter(Boolean).concat(D.pullouts.map(p => [p.lng, p.lat])), 15);
   } else {
-    const p = PULL[v];
-    fit([[p.lng, p.lat]].concat(D.crags.filter(c => c.pull === v && shown(c)).map(c => [c.lng, c.lat])), 17);
+    fitPull();
   }
 }
 // keep what is framed clear of the top bar and of the bottom card as it is drawn right now
+function fitPull() {
+  const p = PULL[S.view];
+  fit([[p.lng, p.lat]].concat(D.crags.filter(c => c.pull === S.view && shown(c)).map(c => [c.lng, c.lat])), 17);
+}
 function pad() {
-  const card = $('#card'), h = card && !card.hidden ? card.getBoundingClientRect().height + 16 : 40;
-  return { top: 150, bottom: Math.min(h, innerHeight * 0.6), left: 70, right: 70 };
+  const card = $('#card'), h = card && !card.hidden ? card.getBoundingClientRect().height + 30 : 40;
+  return { top: 170, bottom: Math.min(h, innerHeight * 0.6), left: 90, right: 100 };
 }
 function fit(pts, maxZoom, focus) {
   const b = new maplibregl.LngLatBounds(pts[0], pts[0]); pts.forEach(p => b.extend(p));
@@ -476,11 +480,11 @@ function renderCard() {
     card.innerHTML = `<h3>${esc(p.name)}</h3><div class="sub">点${p.basin ? '石头' : '岩壁'}看走法和线路，编号和地图上的圆点对应，从近到远排</div>${p.key === 'pk' ? '<div class="warn" style="margin:0 0 6px">停车场满了就停在铺装路的路边，不要停在住户的车道口和有禁停牌的地方。</div>' : ''}<div id="listCap"></div><div class="filters" id="cfBox"></div><div id="listMp"></div><ul class="list">` +
       list.map(c => `<li data-k="${c.key}">${numTag(c)}<b>${esc(c.zh)}</b><span class="etaS">${esc(walkShort(c))}</span><span class="badge pick">★${c.count.pick}</span><span class="badge good">同级 ${c.count.good}</span></li>`).join('') +
       (list.length < here.length ? `<li class="more">另有 ${here.length - list.length} 个${p.basin ? '石头' : '岩壁'}在 ${capName(k)} 以内${cragFilter === 'pick' ? '没有★首选' : '没有能爬的线'}${k === 's' && MP !== 'on' ? '（多段线：' + MPF[MP] + '）' : ''}，点“全部”查看</li>` : '') + '</ul>';
-    $("#listCap").appendChild(capBox(k, () => {}));
-    if (k === 's') $('#listMp').appendChild(mpBox(() => {}));
+    $("#listCap").appendChild(capBox(k, fitPull));
+    if (k === 's') $('#listMp').appendChild(mpBox(fitPull));
     Object.entries(CF).forEach(([f, t]) => {
       const b = el('button', f === cragFilter ? 'on' : '', t);
-      b.onclick = () => { cragFilter = f; try { localStorage.setItem('rr-cf', f); } catch (e) {} renderChips(); highlight(); renderCard(); };
+      b.onclick = () => { cragFilter = f; try { localStorage.setItem('rr-cf', f); } catch (e) {} renderChips(); highlight(); renderCard(); fitPull(); };
       $('#cfBox').appendChild(b);
     });
     card.querySelectorAll('li[data-k]').forEach(li => li.onclick = () => selectCrag(li.dataset.k));
