@@ -167,9 +167,17 @@ const NUM = {};
 D.pullouts.forEach(p => D.crags.filter(c => c.pull === p.key).forEach((c, i) => { NUM[c.key] = i + 1; }));
 const numTag = c => `<i class="no">${NUM[c.key]}</i>`;
 D.crags.forEach(c => {
-  const m = cragMarkers[c.key] = mk('c', c.zh, [c.lng, c.lat], () => selectCrag(c.key), c.anchor);
+  const m = cragMarkers[c.key] = mk('c', c.zh, [c.lng, c.lat], () => tapCrag(c), c.anchor);
   m.getElement().innerHTML = `<i class="no">${NUM[c.key]}</i><span class="l">${esc(c.zh)}</span>`;
 });
+// A tapped dot that sits on top of other visible dots may not be the one meant: zoom in on that spot instead of opening it.
+function tapCrag(c) {
+  const at = map.project([c.lng, c.lat]);
+  const crowd = D.crags.some(o => o !== c && o.pull === c.pull && cragMarkers[o.key].getElement().style.display !== 'none' &&
+    at.dist(map.project([o.lng, o.lat])) < 30);
+  if (crowd && c.key !== S.crag && map.getZoom() < 19.5) { goTo([c.lng, c.lat], Math.min(20, map.getZoom() + 1.5)); toast('这里几个点挨得近，放大了，再点一次要去的那个'); return; }
+  selectCrag(c.key);
+}
 D.pullouts.forEach(p => mk('pull', 'P ' + p.short, [p.lng, p.lat], () => setView(p.key)));
 if (D.drive.entrance) mk('gate', '入口 / 收费站方向', D.drive.entrance, () => setView('drive'));
 if (D.drive.junction) mk('gate', 'Calico Basin 路口（抱石）', D.drive.junction, () => setView('drive'), 'right');
@@ -571,7 +579,7 @@ function openInfo(focus) {
     <div id="scapSlot"></div>
     <h4>推荐岩壁</h4>
     <p class="src">按上限以内的★首选线条数排，一样多的看能爬的线多少。点一个打开它。</p>
-    <ul class="list" id="topCrags">${crags.map(c => `<li data-k="${c.key}"><b>${esc(c.zh)}</b><span class="src">${esc(PULL[c.pull].short)} · ${esc(walkShort(c))}</span><span class="badge pick">★${c.count.pick}</span><span class="badge good">能爬 ${c.count.pick + c.count.good + c.count.warm}</span></li>`).join('') || '<li>这个上限以内没有岩壁有★首选线，把上限调高一级看看。</li>'}</ul>
+    <ul class="list" id="topCrags">${crags.map(c => `<li data-k="${c.key}"><b>${esc(c.zh)}<br><span class="src">${esc(PULL[c.pull].short)} · ${esc(walkShort(c))}</span></b><span class="badge pick">★${c.count.pick}</span><span class="badge good">能爬 ${c.count.pick + c.count.good + c.count.warm}</span></li>`).join('') || '<li>这个上限以内没有岩壁有★首选线，把上限调高一级看看。</li>'}</ul>
     <h4>推荐线路</h4>
     <p class="src">按 Mountain Project 星级从高到低。点一条直接打开它所在的岩壁。</p>
     <ul class="list">${picks.map(pickLi).join('') || '<li>这个上限以内没有约三星以上的线，把上限调高一级看看。</li>'}</ul></div>

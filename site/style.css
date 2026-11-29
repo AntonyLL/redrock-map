@@ -53,7 +53,7 @@ button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:poin
 .list li{padding:8px 0;border-top:1px solid var(--line);font-size:15px;display:flex;align-items:center;gap:6px;min-height:44px}
 .list li b{flex:1;min-width:0}
 #picksBox .list:not(#topCrags) li,#bpicksBox .list li{display:block}
-#topCrags .src{font-size:13px}
+#topCrags .src{font-size:13px;font-weight:400}
 .box h4{margin:14px 0 2px;font-size:16px}
 .list li.more{color:var(--mute);font-size:14px}
 .list li b{font-size:16px}

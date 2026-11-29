@@ -64,4 +64,6 @@ assert.ok(/body\.wide \.mk\.c:not\(\.on\) \.l\{display:none\}/.test(readFileSync
 assert.equal((app.match(/setTerrain\(null\)/g) || []).length, 3, 'setTerrain(null) 只应出现在 flatThenTilt、tiltUp 的重试和 flat3dOff 里');
 assert.ok(!/easeTo\(\{[^}]*pitch/.test(app), '不要用动画改俯仰角，按 tiltUp() 的做法用 jumpTo');
 assert.ok(/function flatThenTilt\(center, zoom\) \{\n  center = maplibregl\.LngLat\.convert\(center\)\.toArray\(\)/.test(app), 'flatThenTilt 要先把 center 统一成 [lng, lat]，否则高程图的网址会算成 NaN');
+// 点到叠在一起的圆点时先放大，不直接打开（远景下最上面那个点常常不是想点的）
+assert.ok(/mk\('c', c\.zh, \[c\.lng, c\.lat\], \(\) => tapCrag\(c\)/.test(app) && /function tapCrag\(c\)/.test(app), '岩壁和抱石标记要走 tapCrag()，叠点时先放大');
 console.log('ok', D.crags.length, 'crags', total, 'routes', btotal, 'boulder problems');
