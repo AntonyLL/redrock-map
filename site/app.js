@@ -42,6 +42,7 @@ function applyCap() {
         r.why = r.ns || mp || (r.gn == null ? '难度不明' : over ? '超出 ' + SSTEP[CAP.s] : '');
       }
     }
+    c.mp = !isB(c) && all.some(r => r.p > 1 && !r.ns); // has multi-pitch sport routes (多段线“只看”时只显示这些岩壁)
     c.count = Object.fromEntries(['pick', 'good', 'warm', 'out'].map(t => [t, all.filter(r => r.tier === t).length]));
   }
 }
@@ -73,7 +74,8 @@ function mpBox(after) {
 const CF = { pick: '推荐', can: '能爬的', all: '全部' };
 let cragFilter = 'pick';
 try { const v = localStorage.getItem('rr-cf'); if (v in CF) cragFilter = v; } catch (e) {}
-const shown = c => c.key === S.crag || cragFilter === 'all' || (cragFilter === 'pick' ? c.count.pick > 0 : c.count.pick + c.count.good + c.count.warm > 0);
+const shown = c => c.key === S.crag || ((isB(c) || MP !== 'only' || c.mp) &&
+  (cragFilter === 'all' || (cragFilter === 'pick' ? c.count.pick > 0 : c.count.pick + c.count.good + c.count.warm > 0)));
 
 /* ---------------- tiles ---------------- */
 const SRC = {
@@ -214,9 +216,10 @@ if (D.drive.junction) mk('gate', 'Calico Basin 路口（抱石）', D.drive.junc
 })();
 map.on('zoom', () => { document.body.classList.toggle('far', map.getZoom() < 16.6); });
 document.body.classList.add('far');
-/* Names vs numbers: the best-known crags (data: famous) and the selected one always show their name; the others show
-   just their number, until every crag on screen can show its name without labels running into each other. */
-const LBL = {};
+/* Names vs numbers: zoomed out, the best-known crags (data: famous) show their name and the others just their number;
+   a name is only drawn where it covers no other name or dot (a covered dot would be tapped by mistake). Once every crag
+   on screen can show its name without running into another, all of them do. The selected one always shows its name. */
+const LBL = {}, DOT = [30, 30];
 function lblSize(c) {
   if (!LBL[c.key]) {
     const t = el('div', 'mk c', cragMarkers[c.key].getElement().innerHTML);
@@ -225,24 +228,35 @@ function lblSize(c) {
   }
   return LBL[c.key];
 }
-function lblRect(c) {
-  const p = map.project([c.lng, c.lat]), [w, h] = lblSize(c), a = c.anchor || 'bottom';
+function boxAt(c, size) {
+  const p = map.project([c.lng, c.lat]), [w, h] = size, a = c.anchor || 'bottom';
   const x = a === 'left' ? p.x : a === 'right' ? p.x - w : p.x - w / 2;
   const y = a === 'top' ? p.y : a === 'bottom' ? p.y - h : p.y - h / 2;
   return [x, y, x + w, y + h];
 }
+const hit = (a, b) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
+const VOTES = Object.fromEntries(D.crags.map(c => [c.key, c.sectors.reduce((n, s) => n + s.routes.reduce((m, r) => m + r.v, 0), 0)]));
 let relabelQ = 0;
 function relabel() {
   relabelQ = 0;
   const W = map.getContainer().clientWidth, H = map.getContainer().clientHeight;
   const vis = D.crags.filter(c => cragMarkers[c.key].getElement().style.display !== 'none');
   const inView = vis.filter(c => { const p = map.project([c.lng, c.lat]); return p.x > -40 && p.x < W + 40 && p.y > -40 && p.y < H + 40; });
-  const R = inView.map(lblRect);
+  const R = inView.map(c => boxAt(c, lblSize(c)));
   let fits = true;
-  for (let i = 0; i < R.length && fits; i++)
-    for (let j = i + 1; j < R.length; j++)
-      if (R[i][0] < R[j][2] && R[j][0] < R[i][2] && R[i][1] < R[j][3] && R[j][1] < R[i][3]) { fits = false; break; }
-  for (const c of vis) cragMarkers[c.key].getElement().classList.toggle('dot', !c.famous && !fits);
+  for (let i = 0; i < R.length && fits; i++) for (let j = i + 1; j < R.length; j++) if (hit(R[i], R[j])) { fits = false; break; }
+  const named = new Set(fits ? inView.map(c => c.key) : []);
+  if (!fits) {
+    const dots = inView.map(c => boxAt(c, DOT)), placed = [];
+    const sel = inView.find(c => c.key === S.crag);
+    if (sel) { placed.push(R[inView.indexOf(sel)]); named.add(sel.key); }
+    inView.filter(c => c.famous && c !== sel).sort((x, y) => VOTES[y.key] - VOTES[x.key]).forEach(c => {
+      const r = R[inView.indexOf(c)];
+      if (placed.some(p => hit(p, r)) || inView.some((o, i) => o !== c && o !== sel && hit(r, dots[i]))) return;
+      placed.push(r); named.add(c.key);
+    });
+  }
+  for (const c of vis) cragMarkers[c.key].getElement().classList.toggle('dot', !named.has(c.key));
 }
 const queueRelabel = () => { if (!relabelQ) relabelQ = requestAnimationFrame(relabel); };
 map.on('move', queueRelabel);
@@ -284,10 +298,14 @@ function setView(v) {
     fit([D.drive.entrance, D.drive.junction].filter(Boolean).concat(D.pullouts.map(p => [p.lng, p.lat])), 15);
   } else {
     const p = PULL[v];
-    fit([[p.lng, p.lat]].concat(D.crags.filter(c => c.pull === v).map(c => [c.lng, c.lat])), 17);
+    fit([[p.lng, p.lat]].concat(D.crags.filter(c => c.pull === v && shown(c)).map(c => [c.lng, c.lat])), 17);
   }
 }
-function pad() { return { top: 150, bottom: Math.min(innerHeight * 0.46, 330), left: 70, right: 70 }; }
+// keep what is framed clear of the top bar and of the bottom card as it is drawn right now
+function pad() {
+  const card = $('#card'), h = card && !card.hidden ? card.getBoundingClientRect().height + 16 : 40;
+  return { top: 150, bottom: Math.min(h, innerHeight * 0.6), left: 70, right: 70 };
+}
 function fit(pts, maxZoom, focus) {
   const b = new maplibregl.LngLatBounds(pts[0], pts[0]); pts.forEach(p => b.extend(p));
   if (!S.d3) { map.fitBounds(b, { padding: pad(), maxZoom: maxZoom || 18, pitch: 0, bearing: 0, duration: 700 }); return; }
