@@ -143,6 +143,7 @@ body.far .mk.ref{display:none}
 .maplibregl-ctrl-top-left{top:var(--tools-top);left:8px;right:136px;z-index:4;
   display:grid;grid-template-columns:auto 1fr;align-items:center;justify-items:start;gap:6px 8px}
 .maplibregl-ctrl-top-left .maplibregl-ctrl{margin:0}
+.maplibregl-ctrl-top-left .maplibregl-ctrl-scale{pointer-events:none}
 .maplibregl-ctrl-top-left .maplibregl-ctrl-attrib{grid-column:1/-1;max-width:100%;box-sizing:border-box}
 .maplibregl-ctrl-attrib{font-size:10px}
 

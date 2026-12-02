@@ -1,15 +1,27 @@
-/* Offline support: app files are served from cache and refreshed in the background;
-   map tiles and photos are served from the data cache filled by the in-page downloader. */
-const SHELL = 'rr-shell-v5';
+/* The page includes its own CSS, scripts and climbing data. Cache.addAll verifies
+   each response's integrity and commits the release in a single cache operation. */
+/* generated */
+const SHELL = "rr-shell-a617d47a8c11bcad6dcb24de2a483f784352d41956da2c67937a83d31a84bbeb";
+const FILES = {
+  "index.html": "sha256-vysGFnNAFiXvHNW0tJ0ToPkMPo38dZZYi1mvbX44mvU=",
+  "manifest.json": "sha256-22GPmpY3jUpEzq9wK+wI89isoyVPgtnCDKau4TOFprQ=",
+  "icon-180.png": "sha256-hH701vCY+CLyl6PYOKnPHRENTlUWKZd885avpO4dXVg=",
+  "icon-512.png": "sha256-7WKlHtA3N7BNK48Waa8zW3a5kZRczqKOuTXxnu291jM="
+};
+/* end generated */
 const DATA = 'rr-data-v1';
-const FILES = ['./', 'index.html', 'style.css', 'app.js', 'data.js', 'manifest.json', 'icon-180.png', 'icon-512.png', 'vendor/maplibre-gl.js', 'vendor/maplibre-gl.css'];
 const DATA_HOSTS = ['server.arcgisonline.com', 'basemap.nationalmap.gov', 's3.amazonaws.com', 'mountainproject.com'];
 
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(SHELL).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting()));
+  const requests = Object.entries(FILES).map(([path, integrity]) =>
+    new Request(new URL(path, self.registration.scope), { cache: 'reload', integrity }));
+  e.waitUntil(caches.open(SHELL).then(cache => cache.addAll(requests)).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', e => {
-  e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== SHELL && k !== DATA).map(k => caches.delete(k)))).then(() => self.clients.claim()));
+  // A v5 document can still be requesting its old external scripts during handover.
+  e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(key =>
+    key.startsWith('rr-shell-') && key !== SHELL && key !== 'rr-shell-v5').map(key => caches.delete(key))))
+    .then(() => self.clients.claim()));
 });
 self.addEventListener('fetch', e => {
   const req = e.request;
@@ -29,15 +41,14 @@ self.addEventListener('fetch', e => {
     }));
     return;
   }
-  if (url.origin === location.origin) {
-    // Fresh copy when the network answers within 2.5 s, otherwise the saved copy (no signal in the park).
-    e.respondWith(caches.open(SHELL).then(async c => {
-      const hit = await c.match(req, { ignoreSearch: true });
-      const net = fetch(req, { cache: 'no-cache' }).then(r => { if (r.ok) c.put(req, r.clone()); return r.ok ? r : null; }).catch(() => null);
-      if (!hit) return (await net) || new Response('离线，且这个文件还没有保存。', { status: 504 });
-      e.waitUntil(net);
-      const fresh = await Promise.race([net, new Promise(res => setTimeout(() => res(null), 2500))]);
-      return fresh || hit;
-    }));
+  const scope = self.registration.scope;
+  if (!url.href.startsWith(scope)) return;
+  const path = url.pathname.slice(new URL(scope).pathname.length) || 'index.html';
+  if (Object.hasOwn(FILES, path)) {
+    e.respondWith(caches.open(SHELL).then(cache => cache.match(new URL(path, scope))));
+  } else if (['style.css', 'app.js', 'data.js', 'vendor/maplibre-gl.js', 'vendor/maplibre-gl.css'].includes(path)) {
+    // These v5 URLs are absent from the new site. Only the saved v5 bytes fit its HTML.
+    e.respondWith(caches.match(new URL(path, scope), { cacheName: 'rr-shell-v5' })
+      .then(hit => hit || Response.error()));
   }
 });
