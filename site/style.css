@@ -1,6 +1,7 @@
 :root{
   --bg:#fffaf2; --ink:#1d1a17; --mute:#6b625a; --line:#e3d9cb; --card:#ffffff;
   --rock:#b8432a; --pick:#f2a100; --pick-ink:#3a2600; --good:#0b7fc2; --warm:#4f8f5d; --out:#9a938b;
+  --tools-top:calc(var(--safe-t) + 124px);
   --safe-t:env(safe-area-inset-top,0px); --safe-b:env(safe-area-inset-bottom,0px);
 }
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -24,14 +25,16 @@ button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:poin
 .chip.on{background:var(--ink);color:#fff}
 .chip small{font-weight:600;color:var(--pick);font-size:13px}
 
-/* tools */
-#tools{position:fixed;right:8px;top:calc(var(--safe-t) + 124px);z-index:4;display:flex;flex-direction:column;gap:8px}
-#tools button{width:54px;height:54px;border-radius:14px;background:var(--card);box-shadow:0 2px 8px #0004;font-weight:700;font-size:15px}
+/* Tools wrap beside each other above the card. Reserve two button rows even with safe-area insets. */
+#mapOverlay{position:fixed;inset:var(--tools-top) 8px calc(var(--safe-b) + 8px);z-index:4;
+  display:grid;grid-template-rows:minmax(116px,1fr) minmax(0,auto);row-gap:8px;pointer-events:none}
+#tools{justify-self:end;display:flex;flex-flow:column wrap-reverse;align-content:flex-start;gap:8px}
+#tools button{flex:none;pointer-events:auto;width:54px;height:54px;border-radius:14px;background:var(--card);box-shadow:0 2px 8px #0004;font-weight:700;font-size:15px}
 #tools button.on{background:var(--ink);color:#fff}
 #tools button.busy{background:var(--pick);color:var(--pick-ink)}
 
 /* card */
-#card{position:fixed;left:8px;right:8px;bottom:calc(var(--safe-b) + 8px);z-index:5;background:var(--card);border-radius:18px;
+#card{pointer-events:auto;background:var(--card);border-radius:18px;
   box-shadow:0 4px 18px #0005;padding:14px 14px 12px;max-height:52vh;touch-action:pan-y;overflow-y:auto;-webkit-overflow-scrolling:touch}
 #card h3{margin:0 0 2px;font-size:20px;line-height:1.2}
 #card .sub{color:var(--mute);font-size:14px;margin-bottom:8px}
@@ -136,7 +139,11 @@ pre.en{white-space:pre-wrap;font:inherit;font-size:14px;color:#3d3832;margin:6px
 .mk.wc{background:#fff;border-color:#1f4fbf;color:#1f4fbf}
 body.far .mk.ref{display:none}
 .arrow{width:0;height:0;border-left:9px solid transparent;border-right:9px solid transparent;border-bottom:18px solid #111;filter:drop-shadow(0 0 2px #fff)}
-.maplibregl-ctrl-bottom-right{bottom:calc(var(--safe-b) + 2px)}
+/* Leave room for two columns of tools, including when the attribution is expanded. */
+.maplibregl-ctrl-top-left{top:var(--tools-top);left:8px;right:136px;z-index:4;
+  display:grid;grid-template-columns:auto 1fr;align-items:center;justify-items:start;gap:6px 8px}
+.maplibregl-ctrl-top-left .maplibregl-ctrl{margin:0}
+.maplibregl-ctrl-top-left .maplibregl-ctrl-attrib{grid-column:1/-1;max-width:100%;box-sizing:border-box}
 .maplibregl-ctrl-attrib{font-size:10px}
 
 /* approach time */

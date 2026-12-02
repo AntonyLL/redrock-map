@@ -52,6 +52,13 @@ for (const h of ['server.arcgisonline.com', 'basemap.nationalmap.gov', 's3.amazo
 assert.ok(/TILE_CACHE = 'rr-data-v1'/.test(app) && /DATA = 'rr-data-v1'/.test(sw), '页面和离线脚本的缓存名必须一致');
 // 用 hidden 属性收起的面板不能被样式里的 display 盖掉，否则会挡住整页
 assert.ok(readFileSync('site/style.css', 'utf8').includes('[hidden]{display:none!important}'), '样式里必须保留 [hidden]{display:none!important}');
+// 所有地图控件共用顶栏下方的左上角，避免默认署名或新增控件落到卡片背后。
+const mapControls = [...app.matchAll(/map\.addControl\(([\s\S]*?)\);/g)].map(m => m[1]);
+assert.ok(/attributionControl:\s*false/.test(app) &&
+  ['NavigationControl', 'ScaleControl', 'AttributionControl'].every(name => mapControls.some(c => c.includes('new maplibregl.' + name + '('))) &&
+  mapControls.every(c => /,\s*'top-left'\s*$/.test(c)) &&
+  /\.maplibregl-ctrl-top-left\s*\{[^}]*top:\s*var\(--tools-top\)/.test(readFileSync('site/style.css', 'utf8')),
+  '请关闭默认署名，把指北针、比例尺、署名及新增控件显式放在 top-left，并用 --tools-top 避开顶栏和底部卡片');
 // 三维下换地方必须走 fit()/tiltUp()：先平着跳过去、等高程到位再倾斜。带地形直接做动画会让镜头掉到地面以下。
 assert.ok(!/fitBounds\([^)]*pitch: S\.d3/.test(app) && /function tiltUp/.test(app), '三维下不要直接 fitBounds 带倾角，改用 fit()');
 assert.ok(/function applyCap\(\)/.test(app) && /r\.vn > CAP\.b/.test(app) && /r\.gn > cap/.test(app), '页面里必须保留按上限给运动攀和抱石线分档的 applyCap');
