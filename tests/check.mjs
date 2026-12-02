@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import assert from 'node:assert/strict';
 import { buildShell, inspectShell } from '../scripts/build-shell.mjs';
+import { checkWorker } from './shell-worker.mjs';
 execFileSync(process.execPath, ['--check', 'site/sw.js']);
 const published = readFileSync('site/index.html');
 const { assets, parents } = inspectShell(published, true);
@@ -141,4 +142,13 @@ assert.ok(!/easeTo\(\{[^}]*pitch/.test(app), '不要用动画改俯仰角，按 
 assert.ok(/function flatThenTilt\(center, zoom\) \{\n  center = maplibregl\.LngLat\.convert\(center\)\.toArray\(\)/.test(app), 'flatThenTilt 要先把 center 统一成 [lng, lat]，否则高程图的网址会算成 NaN');
 // 点到叠在一起的圆点时先放大，不直接打开（远景下最上面那个点常常不是想点的）
 assert.ok(/mk\('c', c\.zh, \[c\.lng, c\.lat\], \(\) => tapCrag\(c\)/.test(app) && /function tapCrag\(c\)/.test(app), '岩壁和抱石标记要走 tapCrag()，叠点时先放大');
+const template = readFileSync('src/index.html');
+const appStart = inspectShell(template, false).assets.get('app.js').start;
+for (const tag of ['<textarea/>', '<title>', '<xmp>', '<plaintext>', '<noscript>', '<iframe>',
+  '<noembed>', '<noframes>', '<script>', '<style>', '<!--', '<template>', '<svg>', '<select>']) {
+  const broken = Buffer.concat([template.subarray(0, appStart), Buffer.from(tag), template.subarray(appStart)]);
+  assert.throws(() => inspectShell(broken, false),
+    error => error.message.includes(tag) && error.message.includes('请'), tag);
+}
+await checkWorker();
 console.log('ok', D.crags.length, 'crags', total, 'routes', btotal, 'boulder problems');

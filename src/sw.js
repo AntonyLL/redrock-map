@@ -13,6 +13,27 @@ async function verifiedBytes(path, response) {
   return bytes;
 }
 
+async function shellResponse(path, response) {
+  const bytes = await verifiedBytes(path, response);
+  return new Response(bytes, { headers: { 'Content-Type': MIME[path] } });
+}
+
+async function launchPage(event) {
+  const path = 'index.html', url = shellURL(path);
+  try {
+    const cache = await caches.open(SHELL);
+    const hit = await cache.match(url);
+    if (hit?.headers.get('Content-Type') === MIME[path]) return await shellResponse(path, hit);
+  } catch {
+    // A bad digest or cache read must not prevent a cold start.
+  }
+
+  const page = await shellResponse(path, new Response(migrationFiles()[path]));
+  const copy = page.clone();
+  event.waitUntil(caches.open(SHELL).then(cache => cache.put(url, copy)));
+  return page;
+}
+
 async function saveShell(fromWorker) {
   // v5 can overwrite either launch URL while this worker installs. Its cache
   // is only a migration signal. The replacement needs no further network I/O.
@@ -21,8 +42,7 @@ async function saveShell(fromWorker) {
     const response = bundled
       ? new Response(path.endsWith('.png') ? Uint8Array.from(atob(bundled[path]), c => c.charCodeAt(0)) : bundled[path])
       : await fetch(shellURL(path), { cache: 'reload' });
-    const bytes = await verifiedBytes(path, response);
-    return [shellURL(path), new Response(bytes, { headers: { 'Content-Type': MIME[path] } })];
+    return [shellURL(path), await shellResponse(path, response)];
   }));
   const cache = await caches.open(SHELL);
   await Promise.all(entries.map(([url, response]) => cache.put(url, response)));
@@ -78,7 +98,9 @@ self.addEventListener('fetch', e => {
   const scope = self.registration.scope;
   if (!url.href.startsWith(scope)) return;
   const path = url.pathname.slice(new URL(scope).pathname.length) || 'index.html';
-  if (Object.hasOwn(FILES, path)) {
+  if (path === 'index.html') {
+    e.respondWith(launchPage(e));
+  } else if (Object.hasOwn(FILES, path)) {
     e.respondWith(caches.open(SHELL).then(cache => cache.match(new URL(path, scope))));
   } else if (['style.css', 'app.js', 'data.js', 'vendor/maplibre-gl.js', 'vendor/maplibre-gl.css'].includes(path)) {
     // These v5 URLs are absent from the new site. Only the saved v5 bytes fit its HTML.
