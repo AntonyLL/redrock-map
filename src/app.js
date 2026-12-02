@@ -200,7 +200,7 @@ function tapCrag(c) {
   const crowd = D.crags.some(o => o !== c && o.pull === c.pull && cragMarkers[o.key].getElement().style.display !== 'none' && hit(mine, box(o)));
   if (crowd && c.key !== S.crag && map.getZoom() < 19.5) {
     // keep the spot in the part of the map not covered by the top bar and the bottom card
-    const card = $('#card'), top = 150, bottom = card.hidden ? 0 : card.getBoundingClientRect().height + 8;
+    const card = $('#card'), top = controlsBottom(), bottom = card.hidden ? 0 : card.getBoundingClientRect().height + 8;
     const z = Math.min(20, map.getZoom() + 1.5), offset = [0, (top - bottom) / 2];
     if (S.d3) goTo([c.lng, c.lat], z); else map.easeTo({ center: [c.lng, c.lat], zoom: z, offset }); toast('这里几个点挨得近，放大了，再点一次要去的那个'); return; }
   selectCrag(c.key);
@@ -312,9 +312,17 @@ function fitPull() {
   const p = PULL[S.view];
   fit([[p.lng, p.lat]].concat(D.crags.filter(c => c.pull === S.view && shown(c)).map(c => [c.lng, c.lat])), 17);
 }
+function controlsBottom() {
+  // Bottom-anchored labels extend above their coordinates. Give them extra clearance
+  // on a roomy map, but keep the full-height overview card usable on short screens.
+  const bottom = $('.maplibregl-ctrl-top-left').getBoundingClientRect().bottom;
+  const card = $('#card'), mapBottom = card.hidden ? innerHeight : card.getBoundingClientRect().top;
+  const labelSpace = Math.max(34, Math.min(54, (mapBottom - bottom) / 6));
+  return Math.ceil(bottom + labelSpace);
+}
 function pad() {
   const card = $('#card'), h = card && !card.hidden ? card.getBoundingClientRect().height + 30 : 40;
-  return { top: 170, bottom: Math.min(h, innerHeight * 0.6), left: 90, right: 100 };
+  return { top: controlsBottom(), bottom: Math.min(h, innerHeight * 0.6), left: 90, right: 100 };
 }
 function fit(pts, maxZoom, focus) {
   const b = new maplibregl.LngLatBounds(pts[0], pts[0]); pts.forEach(p => b.extend(p));
@@ -812,6 +820,7 @@ map.on('error', e => { if (errs.length < 60) errs.push(String((e && e.error && e
 map.getCanvas().addEventListener('webglcontextlost', () => { errs.push('webglcontextlost'); toast('地图画面丢失，正在恢复…'); setTimeout(() => location.reload(), 1200); });
 
 /* ---------------- service worker ---------------- */
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {});
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' })
+  .then(registration => { if (registration.active) return registration.update(); }).catch(() => {});
 window.__rr = { errs, map, S, tileUrls, photoUrls, selectCrag, openPanel, setView };
 })();

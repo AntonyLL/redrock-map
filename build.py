@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Build site/data.js from data-src (OSM extract + Mountain Project pages)."""
-import json, math, re, heapq, glob, os, html
+"""Build src/data.js from data-src (OSM extract + Mountain Project pages)."""
+import json, math, re, heapq, glob, os, html, subprocess
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 SRC = os.path.join(ROOT, 'data-src')
@@ -493,5 +493,6 @@ for e in osm:
 data = {'built': __import__('datetime').date.today().isoformat(), 'pullouts': PULLS, 'crags': out_crags,
         'drive': drv, 'trails': trails, 'roads': roadfc, 'marks': marks}
 js = 'window.DATA=' + json.dumps(data, ensure_ascii=False, separators=(',', ':')) + ';'
-open(os.path.join(ROOT, 'site', 'data.js'), 'w').write(js)
+open(os.path.join(ROOT, 'src', 'data.js'), 'w').write(js)
 print('data.js', len(js) // 1024, 'KB', 'trails', len(trails['features']), 'roads', len(roadfc['features']), 'marks', len(marks))
+subprocess.run(['node', os.path.join(ROOT, 'scripts', 'build-shell.mjs')], check=True)
