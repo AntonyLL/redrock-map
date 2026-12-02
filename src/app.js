@@ -696,41 +696,84 @@ function openInfo(focus) {
 }
 $('#infoBack').onclick = () => { $('#info').hidden = true; };
 
-async function checkOffline() {
-  const st = $('#offState'); if (!st) return;
-  if (!('caches' in window)) { st.textContent = '这个浏览器不支持离线保存。请用 Safari 打开。'; return; }
-  const need = tileUrls().concat(photoUrls());
-  const cache = await caches.open(TILE_CACHE);
-  const have = new Set((await cache.keys()).map(r => r.url));
-  const miss = need.filter(u => !have.has(u)).length;
-  if ($('#offBar')) $('#offBar').style.width = Math.round((need.length - miss) / need.length * 100) + '%';
-  st.innerHTML = miss === 0 ? `<b>✓ 离线数据已存好</b>（${need.length} 项），没有信号也能用。` : `还差 ${miss} / ${need.length} 项没有存到手机里。`;
-  return miss;
+function shellReady(controller, repair) {
+  if (!controller) return Promise.resolve(false);
+  return new Promise(resolve => {
+    const channel = new MessageChannel();
+    // v5 has no status protocol. A missing reply must never count as ready.
+    const finish = ready => { clearTimeout(timer); channel.port1.close(); resolve(ready); };
+    const timer = setTimeout(() => finish(false), 5000);
+    channel.port1.onmessage = ({ data }) => finish(data?.type === 'rr-shell-status' && data.ready === true);
+    try { controller.postMessage({ type: 'rr-check-shell', repair }, [channel.port2]); }
+    catch { finish(false); }
+  });
 }
+
+let offlineCheck = 0;
+async function checkOffline(repair = false) {
+  const st = $('#offState'); if (!st) return;
+  const check = ++offlineCheck;
+  const btn = $('#offGo');
+  st.textContent = '正在检查离线地图…';
+  if (!('caches' in window) || !('serviceWorker' in navigator)) {
+    st.textContent = '还不能离线使用。请用 Safari 打开并下载。'; return;
+  }
+  const controller = navigator.serviceWorker.controller;
+  try {
+    const need = tileUrls().concat(photoUrls());
+    const cache = await caches.open(TILE_CACHE);
+    const have = new Set((await cache.keys()).map(r => r.url));
+    const miss = need.filter(u => !have.has(u)).length;
+    const shell = await shellReady(controller, repair);
+    if (check !== offlineCheck || !st.isConnected) return;
+    $('#offBar').style.width = Math.round((need.length - miss) / need.length * 100) + '%';
+    if (controller === navigator.serviceWorker.controller && shell && !miss) {
+      st.innerHTML = `<b>✓ 离线数据已存好</b>（${need.length} 项），没有信号也能用。`;
+      btn.textContent = '下载离线数据';
+      return true;
+    }
+    st.textContent = miss ? `还不能离线使用，还差 ${miss} 项。请联网后点重试。` : '离线地图还没准备好。请联网后点重试。';
+  } catch {
+    if (check !== offlineCheck || !st.isConnected) return;
+    st.textContent = '离线地图还没准备好。请联网后点重试。';
+  }
+  btn.textContent = '重试下载';
+  return false;
+}
+
 let downloading = false;
 async function download() {
-  if (downloading) return; downloading = true;
-  const st = $('#offState'), bar = $('#offBar'), btn = $('#offGo'); btn.textContent = '下载中…';
-  try { if (navigator.storage && navigator.storage.persist) await navigator.storage.persist(); } catch (e) {}
-  const cache = await caches.open(TILE_CACHE);
-  const have = new Set((await cache.keys()).map(r => r.url));
-  const all = tileUrls().concat(photoUrls()), todo = all.filter(u => !have.has(u));
-  let done = all.length - todo.length, fail = 0, i = 0;
-  const worker = async () => {
-    while (i < todo.length) {
-      const u = todo[i++];
-      try {
-        const r = await fetch(u, { mode: 'cors', credentials: 'omit' });
-        if (r.ok) { await cache.put(u, r); done++; } else fail++;
-      } catch (e) { fail++; }
-      if (bar.isConnected) { bar.style.width = Math.round(done / all.length * 100) + '%'; st.textContent = `已存 ${done} / ${all.length}` + (fail ? `，失败 ${fail}` : ''); }
-    }
-  };
-  await Promise.all(Array.from({ length: 8 }, worker));
-  downloading = false;
-  if (btn.isConnected) btn.textContent = fail ? '再试一次（补下失败的）' : '下载离线数据';
-  const miss = await checkOffline();
-  toast(miss ? `还有 ${miss} 项没下成，请再点一次` : '离线数据已全部存好');
+  if (downloading) return;
+  downloading = true;
+  ++offlineCheck;
+  const st = $('#offState'), bar = $('#offBar'), btn = $('#offGo');
+  btn.textContent = '下载中…';
+  st.textContent = '正在准备离线地图…';
+  try {
+    registerWorker();
+    try { await navigator.storage?.persist?.(); } catch {}
+    const cache = await caches.open(TILE_CACHE);
+    const have = new Set((await cache.keys()).map(r => r.url));
+    const all = tileUrls().concat(photoUrls()), todo = all.filter(u => !have.has(u));
+    let done = all.length - todo.length, fail = 0, i = 0;
+    const worker = async () => {
+      while (i < todo.length) {
+        const u = todo[i++];
+        try {
+          const r = await fetch(u, { mode: 'cors', credentials: 'omit' });
+          if (r.ok) { await cache.put(u, r); done++; } else fail++;
+        } catch { fail++; }
+        if (bar.isConnected) { bar.style.width = Math.round(done / all.length * 100) + '%'; st.textContent = `已存 ${done} / ${all.length}` + (fail ? `，失败 ${fail}` : ''); }
+      }
+    };
+    await Promise.all(Array.from({ length: 8 }, worker));
+  } catch {
+    st.textContent = '离线地图还没准备好。请联网后点重试。';
+  } finally {
+    downloading = false;
+    const ready = await checkOffline(true);
+    if (ready !== undefined) toast(ready ? '离线地图已存好' : '还不能离线使用，请联网后重试');
+  }
 }
 function toast(t) { const e = $('#toast'); e.textContent = t; e.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => { e.hidden = true; }, 3500); }
 
@@ -820,7 +863,13 @@ map.on('error', e => { if (errs.length < 60) errs.push(String((e && e.error && e
 map.getCanvas().addEventListener('webglcontextlost', () => { errs.push('webglcontextlost'); toast('地图画面丢失，正在恢复…'); setTimeout(() => location.reload(), 1200); });
 
 /* ---------------- service worker ---------------- */
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' })
-  .then(registration => { if (registration.active) return registration.update(); }).catch(() => {});
+function registerWorker() {
+  navigator.serviceWorker?.register('./sw.js', { updateViaCache: 'none' })
+    .then(registration => { if (registration.active) return registration.update(); }).catch(() => {});
+}
+navigator.serviceWorker?.addEventListener('controllerchange', () => {
+  if (!$('#info').hidden) checkOffline();
+});
+registerWorker();
 window.__rr = { errs, map, S, tileUrls, photoUrls, selectCrag, openPanel, setView };
 })();

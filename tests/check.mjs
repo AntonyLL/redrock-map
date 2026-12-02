@@ -2,10 +2,21 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import assert from 'node:assert/strict';
-import { buildShell } from '../scripts/build-shell.mjs';
-for (const f of ['src/app.js', 'site/sw.js']) execFileSync(process.execPath, ['--check', f]);
+import { buildShell, inspectShell } from '../scripts/build-shell.mjs';
+execFileSync(process.execPath, ['--check', 'site/sw.js']);
+const published = readFileSync('site/index.html');
+const { assets, parents } = inspectShell(published, true);
+const content = file => {
+  const el = assets.get(file);
+  return published.subarray(el.body, el.close).toString();
+};
+const app = content('app.js'), css = content('style.css').replace(/\/\*[\s\S]*?\*\//g, '');
+const { html: packed, worker } = buildShell();
+const sw = readFileSync('site/sw.js', 'utf8');
+assert.ok(published.toString() === packed && sw === worker,
+  '外壳源文件、发布页面或离线脚本不一致。运行 node scripts/build-shell.mjs 并提交生成的两个文件。');
 const window = {};
-new Function('window', readFileSync('src/data.js', 'utf8'))(window);
+new Function('window', content('data.js'))(window);
 const D = window.DATA;
 // 第一、第二停车点所有至少有 2 条运动攀线路的岩壁（scrape.py 的 mp + mp_more 两组）
 assert.ok(D.crags.filter(c => c.kind === 'sport').length >= 60, '两个停车点的运动攀岩壁不全：' + D.crags.filter(c => c.kind === 'sport').length);
@@ -47,12 +58,12 @@ for (const c of D.crags) {
 }
 assert.ok(total > 150, '线路数量异常：' + total);
 assert.ok(btotal > 80, '抱石线数量异常：' + btotal);
-const sw = readFileSync('site/sw.js', 'utf8'), app = readFileSync('src/app.js', 'utf8');
+const workerLogic = sw.slice(0, sw.indexOf('\nfunction migrationFiles()'));
 for (const h of ['server.arcgisonline.com', 'basemap.nationalmap.gov', 's3.amazonaws.com', 'mountainproject.com'])
-  assert.ok(sw.includes(h) && (app.includes(h) || readFileSync('src/data.js', 'utf8').includes(h)), '离线缓存域名与页面用到的不一致：' + h);
-assert.ok(/TILE_CACHE = 'rr-data-v1'/.test(app) && /DATA = 'rr-data-v1'/.test(sw), '页面和离线脚本的缓存名必须一致');
+  assert.ok(workerLogic.includes(h) && (app.includes(h) || content('data.js').includes(h)), '离线缓存域名与页面用到的不一致：' + h);
+assert.ok(/TILE_CACHE = 'rr-data-v1'/.test(app) && /DATA = 'rr-data-v1'/.test(workerLogic), '页面和离线脚本的缓存名必须一致');
 // 用 hidden 属性收起的面板不能被样式里的 display 盖掉，否则会挡住整页
-assert.ok(readFileSync('src/style.css', 'utf8').includes('[hidden]{display:none!important}'), '样式里必须保留 [hidden]{display:none!important}');
+assert.ok(css.includes('[hidden]{display:none!important}'), '样式里必须保留 [hidden]{display:none!important}');
 // Execute the real map initialization. Comments, whitespace and string delimiters
 // cannot create a control, change its corner, or close the attribution on this map.
 const controls = [], classes = new Set(['maplibregl-compact-show']);
@@ -80,8 +91,6 @@ assert.ok([library.NavigationControl, library.ScaleControl, library.AttributionC
 assert.ok(classes.has('maplibregl-compact') && !classes.has('maplibregl-compact-show') && !details.open,
   '首次加载时署名必须收起，只显示 ⓘ');
 
-const html = readFileSync('src/index.html', 'utf8').replace(/<!--[\s\S]*?-->/g, '');
-const css = readFileSync('src/style.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
 function rule(selector) {
   const props = {};
   for (const [, selectors, body] of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
@@ -101,7 +110,7 @@ function rule(selector) {
   return props;
 }
 const overlay = rule('#mapOverlay'), tools = rule('#tools');
-assert.match(html, /<div\s+id\s*=\s*(["'])mapOverlay\1\s*>\s*<div\s+id\s*=\s*(["'])tools\2\s*>[\s\S]*?<\/div>\s*<section\s+id\s*=\s*(["'])card\3[^>]*><\/section>\s*<\/div>/i,
+assert.ok(parents.tools === 'mapOverlay' && parents.card === 'mapOverlay',
   'mapOverlay 必须同时包含右侧按钮和底部卡片');
 assert.ok(overlay.display === 'grid' && overlay.position === 'fixed' && overlay.inset?.startsWith('var(--tools-top)') &&
   overlay['grid-template-rows']?.includes('1fr') && tools.display === 'flex' &&
@@ -111,12 +120,6 @@ assert.ok(rule('.maplibregl-ctrl-top-left').top === 'var(--tools-top)' &&
   rule('.maplibregl-ctrl-top-left .maplibregl-ctrl-scale')['pointer-events'] === 'none',
   '左上角控件必须避开顶栏，比例尺必须让点击穿透到地图');
 
-const rebuild = '外壳源文件、发布页面或版本摘要不一致。运行 node scripts/build-shell.mjs，然后一并提交 site/index.html 和 site/sw.js。';
-const { html: packed, versionBlock } = buildShell();
-assert.ok(readFileSync('site/index.html', 'utf8') === packed && sw.includes(versionBlock), rebuild);
-assert.doesNotMatch(packed.replace(/<(script|style)>[\s\S]*?<\/\1>/gi, ''),
-  /<script\b[^>]*\bsrc\s*=|<link\b[^>]*\brel\s*=\s*["']?stylesheet/i,
-  '发布页面必须内含全部样式、脚本和攀岩数据');
 for (const file of ['app.js', 'style.css', 'data.js', 'vendor/maplibre-gl.css', 'vendor/maplibre-gl.js'])
   assert.ok(!existsSync('site/' + file), '旧版网址必须留给 v5 缓存：' + file);
 // 三维下换地方必须走 fit()/tiltUp()：先平着跳过去、等高程到位再倾斜。带地形直接做动画会让镜头掉到地面以下。
@@ -124,9 +127,9 @@ assert.ok(!/fitBounds\([^)]*pitch: S\.d3/.test(app) && /function tiltUp/.test(ap
 assert.ok(/function applyCap\(\)/.test(app) && /r\.vn > CAP\.b/.test(app) && /r\.gn > cap/.test(app), '页面里必须保留按上限给运动攀和抱石线分档的 applyCap');
 // 难度上限也决定显示哪些岩壁：地图标记、顶部按钮和列表都要过 shown()
 assert.ok(/pull === S\.view && shown\(CRAG\[k\]\)/.test(app) && /c\.pull === S\.view && shown\(c\)\)\.forEach/.test(app) && /here\.filter\(shown\)/.test(app), '地图标记、顶部按钮、列表都要按 shown() 过滤岩壁');
-for (const p of D.pullouts) assert.ok(readFileSync('src/index.html', 'utf8').includes(`data-view="${p.key}"`), '顶部缺少标签：' + p.key);
+for (const p of D.pullouts) assert.ok(published.includes(`data-view="${p.key}"`), '顶部缺少标签：' + p.key);
 // 岩壁和抱石互相只隔几十米：拉远时必须缩成编号圆点，否则标记叠在一起会点错
-assert.ok(/\.mk\.c\.dot:not\(\.on\) \.l\{display:none\}/.test(readFileSync('src/style.css', 'utf8')) && /function relabel\(\)/.test(app) && /classList\.toggle\('dot', !named\.has\(c\.key\)\)/.test(app) && /c\.famous && c !== sel/.test(app) && /hit\(mine, box\(o\)\)/.test(app) && /mk\('c', c\.zh/.test(app), '岩壁和抱石标记：著名的拉远也显示名字（著名的之间不互相压；名字压住别的圆点时，点它先放大不直接打开），其余拉远时缩成编号圆点，屏幕内放得下时全部显示名字（app.js 的 relabel）');
+assert.ok(/\.mk\.c\.dot:not\(\.on\) \.l\{display:none\}/.test(css) && /function relabel\(\)/.test(app) && /classList\.toggle\('dot', !named\.has\(c\.key\)\)/.test(app) && /c\.famous && c !== sel/.test(app) && /hit\(mine, box\(o\)\)/.test(app) && /mk\('c', c\.zh/.test(app), '岩壁和抱石标记：著名的拉远也显示名字（著名的之间不互相压；名字压住别的圆点时，点它先放大不直接打开），其余拉远时缩成编号圆点，屏幕内放得下时全部显示名字（app.js 的 relabel）');
 for (const p of D.pullouts) assert.ok(D.crags.some(c => c.pull === p.key && c.famous === true), p.key + ' 至少要有一个拉远也显示名字的著名岩壁（build.py 的 FAMOUS）');
 // 多段线筛选（都显示/不要/只看）要算进分档，岩壁的★数和显示与否才会跟着变
 assert.ok(/MP === 'off' && r\.p > 1/.test(app) && /MP === 'only' && r\.p === 1/.test(app) && /function mpBox/.test(app) && /MP !== 'only' \|\| c\.mp/.test(app), '多段线筛选要在 applyCap 里生效，选“只看”时没有多段线的岩壁不显示');
