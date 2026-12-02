@@ -162,10 +162,11 @@ const map = new maplibregl.Map({
   },
   center: [-115.431, 36.142], zoom: 13.2, minZoom: 10, maxZoom: 20.5, maxPitch: 70, maxTileCacheSize: 120,
   maxBounds: [[BOX.big[1], BOX.big[0]], [BOX.big[3], BOX.big[2]]],
-  attributionControl: { compact: true }, dragRotate: true, pitchWithRotate: true,
+  attributionControl: false, dragRotate: true, pitchWithRotate: true,
 });
-map.addControl(new maplibregl.NavigationControl({ showZoom: false, visualizePitch: true }), 'bottom-right');
-map.addControl(new maplibregl.ScaleControl({ unit: 'metric' }), 'bottom-left');
+map.addControl(new maplibregl.NavigationControl({ showZoom: false, visualizePitch: true }), 'top-left');
+map.addControl(new maplibregl.ScaleControl({ unit: 'metric' }), 'top-left');
+map.addControl(new maplibregl.AttributionControl({ compact: true }), 'top-left');
 
 const errs = [];
 window.addEventListener('error', e => { if (errs.length < 60) errs.push('js: ' + e.message); });
