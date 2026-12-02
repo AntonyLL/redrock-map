@@ -10,8 +10,16 @@ const digest = bytes => createHash('sha256').update(bytes).digest('base64');
 const required = ['vendor/maplibre-gl.css', 'style.css', 'vendor/maplibre-gl.js', 'data.js', 'app.js'];
 
 export function inspectShell(bytes, published) {
-  const { elements, parents } = JSON.parse(execFileSync('python3',
-    [fileURLToPath(new URL('shell_html.py', import.meta.url))], { input: bytes }));
+  const page = published ? '发布页' : 'src/index.html';
+  let parsed;
+  try {
+    parsed = execFileSync('python3', [fileURLToPath(new URL('shell_html.py', import.meta.url))],
+      { input: bytes, stdio: 'pipe' });
+  } catch (error) {
+    if (!error.stderr?.length) throw error;
+    throw Error(page + '：' + error.stderr.toString().trim());
+  }
+  const { elements, parents } = JSON.parse(parsed);
   const assets = new Map();
   for (const el of elements) {
     const a = el.attrs;
@@ -27,7 +35,7 @@ export function inspectShell(bytes, published) {
     assets.set(file, el);
   }
   for (const file of required)
-    if (!assets.has(file)) throw Error((published ? '发布页' : 'src/index.html') + ' 缺少有效标签：' + file);
+    if (!assets.has(file)) throw Error(page + ' 缺少有效标签：' + file + '。请将必需标签写在 head（样式）或 body（脚本）中。');
   if ([...assets.keys()].join() !== required.join()) throw Error('外壳样式或脚本顺序错误');
   return { assets, parents };
 }
@@ -45,6 +53,7 @@ export function buildShell() {
   }
   parts.push(template.subarray(offset).toString());
   const html = parts.join('');
+  inspectShell(Buffer.from(html), true);
   const saved = {}, files = {};
   for (const file of ['index.html', 'manifest.json', 'icon-180.png', 'icon-512.png']) {
     const bytes = file === 'index.html' ? Buffer.from(html) : read('site/' + file);
