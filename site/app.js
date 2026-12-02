@@ -167,6 +167,11 @@ const map = new maplibregl.Map({
 map.addControl(new maplibregl.NavigationControl({ showZoom: false, visualizePitch: true }), 'top-left');
 map.addControl(new maplibregl.ScaleControl({ unit: 'metric' }), 'top-left');
 map.addControl(new maplibregl.AttributionControl({ compact: true }), 'top-left');
+const attribution = $('#map .maplibregl-ctrl-attrib');
+// Set compact mode before the first source attribution arrives so MapLibre keeps the details closed.
+attribution.classList.add('maplibregl-compact');
+attribution.classList.remove('maplibregl-compact-show');
+attribution.open = false;
 
 const errs = [];
 window.addEventListener('error', e => { if (errs.length < 60) errs.push('js: ' + e.message); });

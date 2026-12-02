@@ -59,6 +59,9 @@ assert.ok(/attributionControl:\s*false/.test(app) &&
   mapControls.every(c => /,\s*'top-left'\s*$/.test(c)) &&
   /\.maplibregl-ctrl-top-left\s*\{[^}]*top:\s*var\(--tools-top\)/.test(readFileSync('site/style.css', 'utf8')),
   '请关闭默认署名，把指北针、比例尺、署名及新增控件显式放在 top-left，并用 --tools-top 避开顶栏和底部卡片');
+assert.ok(/attribution\.classList\.add\('maplibregl-compact'\)/.test(app) &&
+  /attribution\.classList\.remove\('maplibregl-compact-show'\)/.test(app) && /attribution\.open = false/.test(app),
+  '添加署名控件后，请在图源加载前设置 compact、移除 compact-show 并关闭 details，使首次打开地图时只显示 ⓘ');
 // 三维下换地方必须走 fit()/tiltUp()：先平着跳过去、等高程到位再倾斜。带地形直接做动画会让镜头掉到地面以下。
 assert.ok(!/fitBounds\([^)]*pitch: S\.d3/.test(app) && /function tiltUp/.test(app), '三维下不要直接 fitBounds 带倾角，改用 fit()');
 assert.ok(/function applyCap\(\)/.test(app) && /r\.vn > CAP\.b/.test(app) && /r\.gn > cap/.test(app), '页面里必须保留按上限给运动攀和抱石线分档的 applyCap');
