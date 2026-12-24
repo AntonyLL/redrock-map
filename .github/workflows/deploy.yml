@@ -1,0 +1,48 @@
+name: test-and-deploy
+on:
+  push: { branches: [main] }
+  pull_request:
+permissions: { contents: read, pages: write, id-token: write }
+concurrency: { group: pages, cancel-in-progress: true }
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Check Red Rock site
+        run: |
+          for file in index.html sw.js manifest.json icon-180.png icon-512.png; do
+            test -f "site/$file" && test -s "site/$file" || { echo "Missing or empty: site/$file"; exit 1; }
+          done
+          node --check site/sw.js
+          node <<'JS'
+          const read = file => require('node:fs').readFileSync('site/' + file, 'utf8');
+          const html = read('index.html'), worker = read('sw.js');
+          const match = html.match(/<script data-shell="data\.js">\s*window\.DATA=([\s\S]*?);\s*<\/script>/);
+          if (!match) throw Error('找不到内嵌地图数据');
+          const data = JSON.parse(match[1]);
+          if (data.id !== 'redrock' || data.cachePrefix !== 'rr' || !/^const PREFIX = "rr";$/m.test(worker)
+              || !/^const SHELL = "rr-shell-[a-f0-9]{64}";$/m.test(worker)) throw Error('需要旧网址版 Red Rock');
+          for (const c of data.crags) {
+            // 自写的起步说明在 note.loc，旧原文字段直接位于岩壁、分区或线路上。
+            for (const item of [c, ...c.sectors, ...c.sectors.flatMap(s => s.routes)]) {
+              for (const key of ['desc', 'get', 'loc', 'pro']) {
+                if (Object.hasOwn(item, key)) throw Error('发现旧原文字段 ' + key + ' @ ' + (item.id ?? c.key));
+              }
+            }
+          }
+          JS
+  deploy:
+    if: github.event_name == 'push'
+    needs: test
+    runs-on: ubuntu-latest
+    environment: { name: github-pages, url: "${{ steps.d.outputs.page_url }}" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with: { path: site }
+      - id: d
+        uses: actions/deploy-pages@v4
